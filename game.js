@@ -46,6 +46,8 @@ function tone(freq, dur, type, vol, slideTo) {
 function shootSound() { tone(850, 0.08, 'square', 0.045, 250); }
 function ufoShootSound() { tone(500, 0.1, 'square', 0.04, 180); }
 function ufoSpawnSound() { tone(300, 0.5, 'sine', 0.035, 600); }
+function hyperOutSound() { tone(1200, 0.16, 'sine', 0.05, 150); }
+function hyperInSound() { tone(150, 0.16, 'sine', 0.05, 1200); }
 function explosionSound() { tone(220, 0.4, 'sawtooth', 0.09, 35); }
 function extraLifeSound() { tone(660, 0.12, 'square', 0.05, 1320); }
 
@@ -107,6 +109,9 @@ for (let i = 0; i < 90; i++) {
 
 let fireCooldown = 0;
 let spawnTimer = 0;
+let hyperspaceCooldown = 0;
+let hyperTimer = 0;
+const HYPER_COOLDOWN = 2;
 let last = performance.now();
 
 // ================= Entities =================
@@ -183,6 +188,8 @@ function startGame() {
   ship.invuln = 2;
   fireCooldown = 0;
   spawnTimer = 1;
+  hyperspaceCooldown = 0;
+  hyperTimer = 0;
 }
 
 function hitShip() {
@@ -261,8 +268,31 @@ function update(dt) {
     asteroids.push(makeAsteroid(r, size));
   }
 
+  // hyperspace (emergency teleport): vanish, then reappear at a random spot
+  hyperspaceCooldown -= dt;
+  if (hyperTimer > 0) {
+    hyperTimer -= dt;
+    if (hyperTimer <= 0) {
+      ship.pos.x = 40 + Math.random() * (W - 80);
+      ship.pos.y = 40 + Math.random() * (H - 80);
+      ship.vel.x = 0;
+      ship.vel.y = 0;
+      ship.invuln = Math.max(ship.invuln, 0.5); // brief grace, still risky
+      explodeAt(ship.pos.x, ship.pos.y, 8);
+      hyperInSound();
+    }
+  } else if (ship.alive && hyperspaceCooldown <= 0 &&
+             (keys['ArrowDown'] || keys['ShiftLeft'] || keys['ShiftRight'])) {
+    hyperspaceCooldown = HYPER_COOLDOWN;
+    hyperTimer = 0.25;
+    ship.thrusting = false;
+    engineStop();
+    explodeAt(ship.pos.x, ship.pos.y, 8);
+    hyperOutSound();
+  }
+
   // ship controls & physics
-  if (ship.alive) {
+  if (ship.alive && hyperTimer <= 0) {
     if (keys['ArrowLeft'] || keys['KeyA']) ship.angle -= 2.8 * dt;
     if (keys['ArrowRight'] || keys['KeyD']) ship.angle += 2.8 * dt;
 
@@ -292,7 +322,7 @@ function update(dt) {
 
   // firing
   fireCooldown -= dt;
-  if (keys['Space'] && fireCooldown <= 0 && ship.alive) {
+  if (keys['Space'] && fireCooldown <= 0 && ship.alive && hyperTimer <= 0) {
     fireCooldown = 0.18;
     bullets.push({
       pos: { x: ship.pos.x + Math.cos(ship.angle) * 14, y: ship.pos.y + Math.sin(ship.angle) * 14 },
@@ -410,7 +440,7 @@ function update(dt) {
       enemyBullets.splice(i, 1);
       continue;
     }
-    if (ship.alive && ship.invuln <= 0) {
+    if (ship.alive && ship.invuln <= 0 && hyperTimer <= 0) {
       const dx = ship.pos.x - b.pos.x;
       const dy = ship.pos.y - b.pos.y;
       if (dx * dx + dy * dy < 14 * 14) {
@@ -421,7 +451,7 @@ function update(dt) {
   }
 
   // ship vs asteroid
-  if (ship.alive && ship.invuln <= 0) {
+  if (ship.alive && ship.invuln <= 0 && hyperTimer <= 0) {
     for (const a of asteroids) {
       const dx = ship.pos.x - a.pos.x;
       const dy = ship.pos.y - a.pos.y;
@@ -434,7 +464,7 @@ function update(dt) {
   }
 
   // ship vs ufo (ramming kills both)
-  if (ship.alive && ship.invuln <= 0) {
+  if (ship.alive && ship.invuln <= 0 && hyperTimer <= 0) {
     for (let j = ufos.length - 1; j >= 0; j--) {
       const u = ufos[j];
       const dx = ship.pos.x - u.pos.x;
@@ -509,8 +539,8 @@ function render() {
       ctx.stroke();
     }
 
-    // ship (blinks while invulnerable)
-    if (ship.alive) {
+    // ship (hidden while in hyperspace, blinks while invulnerable)
+    if (ship.alive && hyperTimer <= 0) {
       const blink = ship.invuln > 0 && Math.floor(performance.now() / 150) % 2 === 0;
       ctx.save();
       ctx.translate(ship.pos.x, ship.pos.y);
@@ -600,6 +630,16 @@ function render() {
     for (let i = 0; i < lives; i++) {
       drawShip(W - 30 - i * 28, 28, -Math.PI / 2, 0.8, 1);
     }
+
+    // hyperspace charge meter
+    const ready = Math.max(0, Math.min(1, 1 - hyperspaceCooldown / HYPER_COOLDOWN));
+    ctx.font = '11px "Courier New", monospace';
+    ctx.fillText(ready >= 1 ? 'HYPERSPACE READY  [DOWN]' : 'HYPERSPACE CHARGING', 16, H - 34);
+    ctx.lineWidth = 1;
+    ctx.strokeRect(16.5, H - 26.5, 103, 11);
+    ctx.globalAlpha = ready >= 1 ? 1 : 0.45;
+    ctx.fillRect(18, H - 25, 100 * ready, 8);
+    ctx.globalAlpha = 1;
     ctx.restore();
 
     if (paused) {
@@ -629,7 +669,8 @@ function render() {
       ctx.font = '18px "Courier New", monospace';
       ctx.fillText('ARROWS / WASD  -  MOVE', W / 2, H / 2 - 10);
       ctx.fillText('SPACE  -  FIRE', W / 2, H / 2 + 20);
-      ctx.fillText('P  -  PAUSE', W / 2, H / 2 + 50);
+      ctx.fillText('DOWN / SHIFT  -  HYPERSPACE', W / 2, H / 2 + 50);
+      ctx.fillText('P  -  PAUSE', W / 2, H / 2 + 80);
       if (Math.floor(performance.now() / 500) % 2 === 0) {
         ctx.font = 'bold 24px "Courier New", monospace';
         ctx.fillText('PRESS ENTER TO START', W / 2, H / 2 + 120);

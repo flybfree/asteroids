@@ -23,6 +23,7 @@ open index.html   # or double-click it
 |-----|--------|
 | ← → / A D | Rotate ship |
 | ↑ / W | Thrust |
+| ↓ / Shift | **Hyperspace** (emergency teleport) |
 | Space | Fire |
 | P / Esc | Pause |
 | Enter | Start / Restart |
@@ -32,6 +33,7 @@ open index.html   # or double-click it
 - Momentum-based vector ship physics (thrust, rotate, drift)
 - Irregular polygon asteroids that split large → medium → small
 - **UFO enemies** that fly across the screen and shoot at you — large (200 pts, inaccurate) and small (1000 pts, deadly aim)
+- **Hyperspace** emergency teleport (↓ / Shift) — vanish and reappear at a random spot, with a 2s recharge and a real chance of materializing in trouble
 - Screen wrap-around, particle explosions, collision detection
 - Scoring with extra lives every 10,000 points
 - Persistent hi-score (localStorage)
@@ -49,7 +51,7 @@ open index.html   # or double-click it
 
 ## Ideas / TODO
 
-- [ ] Hyperspace (emergency teleport)
+- [x] Hyperspace (emergency teleport)
 - [x] UFO enemies that shoot back
 - [ ] Two-player alternating turns
 - [ ] Sound toggle
