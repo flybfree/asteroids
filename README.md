@@ -31,6 +31,7 @@ open index.html   # or double-click it
 
 - Momentum-based vector ship physics (thrust, rotate, drift)
 - Irregular polygon asteroids that split large → medium → small
+- **UFO enemies** that fly across the screen and shoot at you — large (200 pts, inaccurate) and small (1000 pts, deadly aim)
 - Screen wrap-around, particle explosions, collision detection
 - Scoring with extra lives every 10,000 points
 - Persistent hi-score (localStorage)
@@ -49,7 +50,7 @@ open index.html   # or double-click it
 ## Ideas / TODO
 
 - [ ] Hyperspace (emergency teleport)
-- [ ] UFO enemies that shoot back
+- [x] UFO enemies that shoot back
 - [ ] Two-player alternating turns
 - [ ] Sound toggle
 - [ ] Touch controls for mobile

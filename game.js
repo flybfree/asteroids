@@ -44,6 +44,8 @@ function tone(freq, dur, type, vol, slideTo) {
 }
 
 function shootSound() { tone(850, 0.08, 'square', 0.045, 250); }
+function ufoShootSound() { tone(500, 0.1, 'square', 0.04, 180); }
+function ufoSpawnSound() { tone(300, 0.5, 'sine', 0.035, 600); }
 function explosionSound() { tone(220, 0.4, 'sawtooth', 0.09, 35); }
 function extraLifeSound() { tone(660, 0.12, 'square', 0.05, 1320); }
 
@@ -88,6 +90,9 @@ const ship = {
 let bullets = [];
 let asteroids = [];
 let particles = [];
+let ufos = [];
+let enemyBullets = [];
+let ufoTimer = 8;
 const stars = [];
 
 for (let i = 0; i < 90; i++) {
@@ -125,6 +130,21 @@ function makeAsteroid(r, size) {
   };
 }
 
+function spawnUfo() {
+  const small = Math.random() < 0.3 + Math.min(0.3, score / 20000);
+  const fromLeft = Math.random() < 0.5;
+  const r = small ? 10 : 18;
+  ufos.push({
+    pos: { x: fromLeft ? -r - 4 : W + r + 4, y: 60 + Math.random() * (H - 120) },
+    vel: { x: (fromLeft ? 1 : -1) * (small ? 110 : 75), y: 0 },
+    r,
+    small,
+    fireTimer: 1 + Math.random(),
+    zigTimer: 0,
+  });
+  ufoSpawnSound();
+}
+
 function explodeAt(x, y, r) {
   const count = 8 + Math.floor(r / 3);
   for (let i = 0; i < count; i++) {
@@ -151,6 +171,9 @@ function startGame() {
   nextExtraLife = 10000;
   bullets = [];
   particles = [];
+  ufos = [];
+  enemyBullets = [];
+  ufoTimer = 8;
   asteroids = [makeAsteroid(30, 2), makeAsteroid(28, 2), makeAsteroid(32, 2)];
   ship.pos = { x: W / 2, y: H / 2 };
   ship.vel = { x: 0, y: 0 };
@@ -289,13 +312,14 @@ function update(dt) {
       bullets.splice(i, 1);
       continue;
     }
+    let consumed = false;
     for (let j = asteroids.length - 1; j >= 0; j--) {
       const a = asteroids[j];
       const dx = b.pos.x - a.pos.x;
       const dy = b.pos.y - a.pos.y;
       const rr = 2 + a.r;
       if (dx * dx + dy * dy < rr * rr) {
-        bullets.splice(i, 1);
+        consumed = true;
         asteroids.splice(j, 1);
         explodeAt(a.pos.x, a.pos.y, a.r);
         explosionSound();
@@ -315,12 +339,85 @@ function update(dt) {
         break;
       }
     }
+    if (consumed) { bullets.splice(i, 1); continue; }
+    for (let j = ufos.length - 1; j >= 0; j--) {
+      const u = ufos[j];
+      const dx = b.pos.x - u.pos.x;
+      const dy = b.pos.y - u.pos.y;
+      const rr = 2 + u.r;
+      if (dx * dx + dy * dy < rr * rr) {
+        consumed = true;
+        ufos.splice(j, 1);
+        explodeAt(u.pos.x, u.pos.y, u.r * 1.4);
+        explosionSound();
+        addScore(u.small ? 1000 : 200);
+        break;
+      }
+    }
+    if (consumed) bullets.splice(i, 1);
   }
 
   // asteroids drift & wrap
   for (const a of asteroids) {
     a.pos.x = (a.pos.x + a.vel.x * dt + W) % W;
     a.pos.y = (a.pos.y + a.vel.y * dt + H) % H;
+  }
+
+  // UFOs: one at a time, enters from a side, zigzags, shoots at the player
+  if (ufos.length === 0) {
+    ufoTimer -= dt;
+    if (ufoTimer <= 0) {
+      ufoTimer = Math.max(7, 20 - score * 0.0012) + Math.random() * 8;
+      spawnUfo();
+    }
+  }
+  for (let i = ufos.length - 1; i >= 0; i--) {
+    const u = ufos[i];
+    u.pos.x += u.vel.x * dt;
+    u.pos.y += u.vel.y * dt;
+    u.zigTimer -= dt;
+    if (u.zigTimer <= 0) {
+      u.zigTimer = 1 + Math.random() * 1.5;
+      u.vel.y = (Math.random() - 0.5) * 90;
+    }
+    if (u.pos.y < 40) { u.pos.y = 40; u.vel.y = Math.abs(u.vel.y); }
+    if (u.pos.y > H - 40) { u.pos.y = H - 40; u.vel.y = -Math.abs(u.vel.y); }
+    if ((u.vel.x > 0 && u.pos.x > W + u.r + 12) || (u.vel.x < 0 && u.pos.x < -u.r - 12)) {
+      ufos.splice(i, 1);
+      continue;
+    }
+    u.fireTimer -= dt;
+    if (u.fireTimer <= 0 && ship.alive) {
+      u.fireTimer = (u.small ? 1.1 : 1.6) + Math.random() * 0.9;
+      let a = Math.atan2(ship.pos.y - u.pos.y, ship.pos.x - u.pos.x);
+      if (!u.small) a += (Math.random() - 0.5) * 0.9; // large UFOs are inaccurate
+      enemyBullets.push({
+        pos: { x: u.pos.x, y: u.pos.y },
+        vel: { x: Math.cos(a) * 300, y: Math.sin(a) * 300 },
+        life: 2.4,
+      });
+      ufoShootSound();
+    }
+  }
+
+  // enemy bullets
+  for (let i = enemyBullets.length - 1; i >= 0; i--) {
+    const b = enemyBullets[i];
+    b.pos.x += b.vel.x * dt;
+    b.pos.y += b.vel.y * dt;
+    b.life -= dt;
+    if (b.life <= 0 || b.pos.x < -20 || b.pos.x > W + 20 || b.pos.y < -20 || b.pos.y > H + 20) {
+      enemyBullets.splice(i, 1);
+      continue;
+    }
+    if (ship.alive && ship.invuln <= 0) {
+      const dx = ship.pos.x - b.pos.x;
+      const dy = ship.pos.y - b.pos.y;
+      if (dx * dx + dy * dy < 14 * 14) {
+        enemyBullets.splice(i, 1);
+        hitShip();
+      }
+    }
   }
 
   // ship vs asteroid
@@ -330,6 +427,23 @@ function update(dt) {
       const dy = ship.pos.y - a.pos.y;
       const rr = 12 + a.r;
       if (dx * dx + dy * dy < rr * rr) {
+        hitShip();
+        break;
+      }
+    }
+  }
+
+  // ship vs ufo (ramming kills both)
+  if (ship.alive && ship.invuln <= 0) {
+    for (let j = ufos.length - 1; j >= 0; j--) {
+      const u = ufos[j];
+      const dx = ship.pos.x - u.pos.x;
+      const dy = ship.pos.y - u.pos.y;
+      const rr = 12 + u.r;
+      if (dx * dx + dy * dy < rr * rr) {
+        ufos.splice(j, 1);
+        explodeAt(u.pos.x, u.pos.y, u.r * 1.4);
+        explosionSound();
         hitShip();
         break;
       }
@@ -419,6 +533,43 @@ function render() {
       }
       ctx.restore();
     }
+
+    // UFOs (classic saucer: dome + brim + hull)
+    for (const u of ufos) {
+      ctx.save();
+      ctx.translate(u.pos.x, u.pos.y);
+      ctx.scale(u.small ? 0.6 : 1, u.small ? 0.6 : 1);
+      ctx.beginPath();
+      ctx.arc(0, -3, 7, Math.PI, 0);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-16, -3);
+      ctx.lineTo(16, -3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-16, -3);
+      ctx.lineTo(-9, 5);
+      ctx.lineTo(9, 5);
+      ctx.lineTo(16, -3);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(-7, -3);
+      ctx.lineTo(-7, 5);
+      ctx.moveTo(7, -3);
+      ctx.lineTo(7, 5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // enemy bullets (red)
+    ctx.strokeStyle = '#ff6b6b';
+    ctx.shadowColor = '#ff2020';
+    for (const b of enemyBullets) {
+      ctx.beginPath();
+      ctx.arc(b.pos.x, b.pos.y, 2.5, 0, TAU);
+      ctx.stroke();
+    }
+    ctx.shadowColor = GREEN;
 
     // bullets
     ctx.strokeStyle = BRIGHT;
