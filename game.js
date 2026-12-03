@@ -27,9 +27,9 @@ function ensureAudio() {
   return true;
 }
 
-function tone(freq, dur, type, vol, slideTo) {
+function tone(freq, dur, type, vol, slideTo, delay) {
   if (!audioCtx) return;
-  const t = audioCtx.currentTime;
+  const t = audioCtx.currentTime + (delay || 0);
   const osc = audioCtx.createOscillator();
   const gain = audioCtx.createGain();
   osc.type = type;
@@ -48,6 +48,12 @@ function ufoShootSound() { tone(500, 0.1, 'square', 0.04, 180); }
 function ufoSpawnSound() { tone(300, 0.5, 'sine', 0.035, 600); }
 function hyperOutSound() { tone(1200, 0.16, 'sine', 0.05, 150); }
 function hyperInSound() { tone(150, 0.16, 'sine', 0.05, 1200); }
+function waveFanfare() {
+  tone(523, 0.12, 'square', 0.05, null, 0);
+  tone(659, 0.12, 'square', 0.05, null, 0.12);
+  tone(784, 0.12, 'square', 0.05, null, 0.24);
+  tone(1047, 0.25, 'square', 0.05, null, 0.36);
+}
 function explosionSound() { tone(220, 0.4, 'sawtooth', 0.09, 35); }
 function extraLifeSound() { tone(660, 0.12, 'square', 0.05, 1320); }
 
@@ -108,14 +114,17 @@ for (let i = 0; i < 90; i++) {
 }
 
 let fireCooldown = 0;
-let spawnTimer = 0;
+let wave = 1;
+let waveClearTimer = 0;
+let waveBonus = 0;
 let hyperspaceCooldown = 0;
 let hyperTimer = 0;
 const HYPER_COOLDOWN = 2;
 let last = performance.now();
 
 // ================= Entities =================
-function makeAsteroid(r, size) {
+function makeAsteroid(r, size, speed) {
+  const sp = speed || 40;
   const verts = [];
   const n = 9 + Math.floor(Math.random() * 4);
   for (let i = 0; i < n; i++) {
@@ -128,7 +137,7 @@ function makeAsteroid(r, size) {
       x: r + Math.random() * Math.max(10, W - r * 2),
       y: r + Math.random() * Math.max(10, H - r * 2),
     },
-    vel: { x: (Math.random() - 0.5) * 40, y: (Math.random() - 0.5) * 40 },
+    vel: { x: (Math.random() - 0.5) * sp, y: (Math.random() - 0.5) * sp },
     r,
     verts,
     size,
@@ -167,6 +176,18 @@ function explodeAt(x, y, r) {
 }
 
 // ================= Game flow =================
+function startWave(n) {
+  const count = Math.min(11, 3 + n);
+  const speed = Math.min(95, 40 + n * 6);
+  asteroids = [];
+  for (let i = 0; i < count; i++) {
+    asteroids.push(makeAsteroid(26 + Math.random() * 8, 2, speed));
+  }
+  enemyBullets = [];
+  ufoTimer = Math.max(4, 10 - n);
+  ship.invuln = Math.max(ship.invuln, 1.5);
+}
+
 function startGame() {
   ensureAudio();
   state = STATE.PLAYING;
@@ -179,7 +200,6 @@ function startGame() {
   ufos = [];
   enemyBullets = [];
   ufoTimer = 8;
-  asteroids = [makeAsteroid(30, 2), makeAsteroid(28, 2), makeAsteroid(32, 2)];
   ship.pos = { x: W / 2, y: H / 2 };
   ship.vel = { x: 0, y: 0 };
   ship.angle = -Math.PI / 2;
@@ -187,9 +207,12 @@ function startGame() {
   ship.thrusting = false;
   ship.invuln = 2;
   fireCooldown = 0;
-  spawnTimer = 1;
   hyperspaceCooldown = 0;
   hyperTimer = 0;
+  wave = 1;
+  waveClearTimer = 0;
+  waveBonus = 0;
+  startWave(1);
 }
 
 function hitShip() {
@@ -254,18 +277,18 @@ function update(dt) {
 
   if (state !== STATE.PLAYING || paused) return;
 
-  // asteroid spawning ramps up with score
-  spawnTimer -= dt;
-  if (spawnTimer <= 0) {
-    spawnTimer = Math.max(0.6, 2.6 - score * 0.004);
-    let size;
-    const roll = Math.random();
-    if (asteroids.length < 2) size = 2;
-    else if (roll < 0.55) size = 2;
-    else if (roll < 0.85) size = 1;
-    else size = 0;
-    const r = size === 2 ? 30 : size === 1 ? 15 : 8;
-    asteroids.push(makeAsteroid(r, size));
+  // wave progression: destroy every asteroid for a clear bonus, then next wave
+  if (waveClearTimer > 0) {
+    waveClearTimer -= dt;
+    if (waveClearTimer <= 0) {
+      wave++;
+      startWave(wave);
+    }
+  } else if (asteroids.length === 0) {
+    waveBonus = 500 * wave;
+    addScore(waveBonus);
+    waveClearTimer = 2.5;
+    waveFanfare();
   }
 
   // hyperspace (emergency teleport): vanish, then reappear at a random spot
@@ -394,7 +417,7 @@ function update(dt) {
   }
 
   // UFOs: one at a time, enters from a side, zigzags, shoots at the player
-  if (ufos.length === 0) {
+  if (ufos.length === 0 && waveClearTimer <= 0) {
     ufoTimer -= dt;
     if (ufoTimer <= 0) {
       ufoTimer = Math.max(7, 20 - score * 0.0012) + Math.random() * 8;
@@ -627,6 +650,9 @@ function render() {
     ctx.fillText(String(score).padStart(6, '0'), 16, 30);
     ctx.font = 'bold 14px "Courier New", monospace';
     ctx.fillText('HI ' + String(hiScore).padStart(6, '0'), 16, 50);
+    ctx.textAlign = 'center';
+    ctx.fillText('WAVE ' + wave, W / 2, 30);
+    ctx.textAlign = 'left';
     for (let i = 0; i < lives; i++) {
       drawShip(W - 30 - i * 28, 28, -Math.PI / 2, 0.8, 1);
     }
@@ -641,6 +667,19 @@ function render() {
     ctx.fillRect(18, H - 25, 100 * ready, 8);
     ctx.globalAlpha = 1;
     ctx.restore();
+
+    if (waveClearTimer > 0) {
+      ctx.save();
+      ctx.shadowBlur = 16;
+      ctx.shadowColor = GREEN;
+      ctx.fillStyle = GREEN;
+      ctx.textAlign = 'center';
+      ctx.font = 'bold 40px "Courier New", monospace';
+      ctx.fillText('WAVE ' + wave + ' CLEARED', W / 2, H / 2 - 10);
+      ctx.font = 'bold 24px "Courier New", monospace';
+      ctx.fillText('BONUS +' + waveBonus, W / 2, H / 2 + 28);
+      ctx.restore();
+    }
 
     if (paused) {
       ctx.save();

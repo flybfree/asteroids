@@ -33,6 +33,7 @@ open index.html   # or double-click it
 - Momentum-based vector ship physics (thrust, rotate, drift)
 - Irregular polygon asteroids that split large → medium → small
 - **UFO enemies** that fly across the screen and shoot at you — large (200 pts, inaccurate) and small (1000 pts, deadly aim)
+- **Wave system** — clear every asteroid to bank a wave-clear bonus (500 × wave) and advance to a bigger, faster wave
 - **Hyperspace** emergency teleport (↓ / Shift) — vanish and reappear at a random spot, with a 2s recharge and a real chance of materializing in trouble
 - Screen wrap-around, particle explosions, collision detection
 - Scoring with extra lives every 10,000 points
