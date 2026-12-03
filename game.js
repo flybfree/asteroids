@@ -523,9 +523,9 @@ function drawShip(x, y, angle, scale, alpha) {
   ctx.scale(scale, scale);
   ctx.globalAlpha = alpha;
   ctx.beginPath();
-  ctx.moveTo(0, -14);
-  ctx.lineTo(8, 7);
-  ctx.lineTo(-8, 7);
+  ctx.moveTo(14, 0);
+  ctx.lineTo(-7, 8);
+  ctx.lineTo(-7, -8);
   ctx.closePath();
   ctx.stroke();
   ctx.restore();
@@ -570,17 +570,17 @@ function render() {
       ctx.rotate(ship.angle);
       ctx.globalAlpha = blink ? 0.3 : 1;
       ctx.beginPath();
-      ctx.moveTo(0, -14);
-      ctx.lineTo(8, 7);
-      ctx.lineTo(-8, 7);
+      ctx.moveTo(14, 0);
+      ctx.lineTo(-7, 8);
+      ctx.lineTo(-7, -8);
       ctx.closePath();
       ctx.stroke();
       if (ship.thrusting) {
         const flame = 6 + Math.abs(Math.sin(performance.now() / 50)) * 6;
         ctx.beginPath();
-        ctx.moveTo(0, 7 + flame);
-        ctx.lineTo(2.5, 7 + flame * 0.45);
-        ctx.lineTo(-2.5, 7 + flame * 0.45);
+        ctx.moveTo(-7 - flame, 0);
+        ctx.lineTo(-7 - flame * 0.45, 2.5);
+        ctx.lineTo(-7 - flame * 0.45, -2.5);
         ctx.closePath();
         ctx.stroke();
       }
